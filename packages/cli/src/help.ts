@@ -42,6 +42,7 @@ Commands:
                                      New API key; it is a new Principal. Roles: station-operator,
                                      workspace-owner, workspace-member (the default)
   connect claude-code [--remove]     Give Claude Code its key and register the MCP server
+  connect grok-bot [--remove]        Give Grok Bot its key and the MCP server to add in chat
   connect <name> [--remove]          Give any other agent platform its key; prints the MCP server entry
   mcp <keyName>                      MCP server over stdio (run by the agent client)
   approvals                          Calls waiting for your approval

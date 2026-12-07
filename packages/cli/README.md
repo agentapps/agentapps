@@ -39,6 +39,8 @@ Connect the agent platform you use:
 $ agentapps connect claude-code
 ```
 
+Grok Bot has no settings file: each bot adds a custom MCP server from the chat. `connect grok-bot` (or `connect grokbot`) creates the key and prints the absolute command, args and env to paste to the bot. The command is this `agentapps` binary, because the bot's process may not have your shell PATH. The env sets `HOME` so the CLI finds its home workspace, and `PATH` including the directory that contains `node`. The Station has to be running (`agentapps station start`); it is not a system service, so start it again after a reboot. `connect grok-bot --remove` revokes the key and tells you to ask the bot to remove the server.
+
 `agentapps help` lists every command.
 
 ## The Station the CLI talks to

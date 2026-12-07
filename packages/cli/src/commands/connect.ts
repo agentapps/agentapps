@@ -4,12 +4,17 @@
  *
  *   connect claude-code           key `claude-code` + `claude mcp add agentapps …`
  *   connect claude-code --remove  unregister and revoke the key
+ *   connect grok-bot              key `grok-bot` + the values to give Grok Bot
+ *   connect grok-bot --remove     tell the user to remove the server, revoke the key
  *   connect cursor                key `cursor` + the MCP server entry to paste
  *   connect cursor --remove       revoke the key
  */
 
 import { spawnSync } from 'node:child_process';
-import { userInfo } from 'node:os';
+import { existsSync, realpathSync } from 'node:fs';
+import { homedir, userInfo } from 'node:os';
+import { delimiter, dirname, resolve } from 'node:path';
+import { isExecutable } from '../build-info.js';
 import { deleteClientKey, loadClientKey, saveClientKey } from '../secrets-store.js';
 import { isResult, type StationClient, stationOf } from '../station-client.js';
 import type { HandlerResult, ReplCommand } from '../types.js';
@@ -18,10 +23,138 @@ import type { HandlerContext } from './types.js';
 
 /** The one Agent Platform the CLI can register the gateway with by itself. */
 const CLAUDE_CODE = 'claude-code';
+/**
+ * Grok Bot has no settings file. `connect grok-bot` (also `grokbot`) prints
+ * the custom MCP server to add in the bot's chat.
+ */
+const GROK_BOT = 'grok-bot';
+const GROK_BOT_ALIASES = new Set(['grok-bot', 'grokbot']);
 const SERVER_NAME = 'agentapps';
 
 /** A key name is also a command argument and a file name: keep it plain. */
 const NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
+
+/** `grokbot` is the same platform as `grok-bot`, and the same API key. */
+export function canonicalClientName(name: string): string {
+  return GROK_BOT_ALIASES.has(name) ? GROK_BOT : name;
+}
+
+export interface GrokBotServer {
+  /** The MCP server name to give Grok Bot. */
+  name: string;
+  /** Absolute path of the `agentapps` command the bot should run. */
+  command: string;
+  args: string[];
+  env: { PATH: string; HOME: string };
+}
+
+interface CommandLookup {
+  /** True when this process is the single compiled executable. */
+  executable: boolean;
+  execPath: string;
+  /** `process.argv[1]`: the script Node is running, when there is one. */
+  argv1?: string;
+  pathEnv: string;
+}
+
+function sameFile(a: string, b: string): boolean {
+  try {
+    return realpathSync(a) === realpathSync(b);
+  } catch {
+    return resolve(a) === resolve(b);
+  }
+}
+
+/** First `command` on `pathEnv`, as an absolute path. */
+function commandOnPath(command: string, pathEnv: string): string | undefined {
+  for (const dir of pathEnv.split(delimiter)) {
+    if (!dir) continue;
+    const candidate = resolve(dir, command);
+    if (existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
+
+/**
+ * Absolute path of the `agentapps` command to hand another process.
+ *
+ * The compiled executable is this process. Otherwise prefer the `agentapps`
+ * on PATH when it is the program now running (the symlink a global install
+ * puts on PATH, rather than `dist/bin.js` behind it). The MCP process may
+ * not inherit the user's PATH, so the path is absolute.
+ */
+export function resolveAgentappsCommand(lookup: CommandLookup): string {
+  if (lookup.executable) return lookup.execPath;
+  const invoked = lookup.argv1 ? resolve(lookup.argv1) : undefined;
+  const onPath = commandOnPath('agentapps', lookup.pathEnv);
+  if (onPath && (!invoked || sameFile(onPath, invoked))) return onPath;
+  if (invoked) return invoked;
+  if (onPath) return onPath;
+  return lookup.execPath;
+}
+
+/** Directory that contains `node`, so a Node-based CLI can be started without a login shell. */
+export function resolveNodeBinDir(lookup: CommandLookup): string | undefined {
+  if (!lookup.executable) return dirname(lookup.execPath);
+  const node = commandOnPath('node', lookup.pathEnv);
+  return node ? dirname(node) : undefined;
+}
+
+/** `PATH` with Node's directory on it. An entry already present is left where it is. */
+export function pathWithNode(pathEnv: string, nodeDir: string | undefined): string {
+  if (!nodeDir) return pathEnv;
+  const parts = pathEnv.split(delimiter).filter(Boolean);
+  if (parts.includes(nodeDir)) return parts.join(delimiter);
+  return [nodeDir, ...parts].join(delimiter);
+}
+
+function commandLookup(): CommandLookup {
+  return {
+    executable: isExecutable,
+    execPath: process.execPath,
+    argv1: process.argv[1],
+    pathEnv: process.env.PATH ?? '',
+  };
+}
+
+/** The custom MCP server Grok Bot should run for this key. */
+export function grokBotServer(keyName: string): GrokBotServer {
+  const lookup = commandLookup();
+  const nodeDir = resolveNodeBinDir(lookup);
+  return {
+    name: SERVER_NAME,
+    command: resolveAgentappsCommand(lookup),
+    args: ['mcp', keyName],
+    env: {
+      PATH: pathWithNode(lookup.pathEnv, nodeDir),
+      HOME: homedir(),
+    },
+  };
+}
+
+/** What to paste into the Grok Bot chat, plus the values it asks for. */
+export function formatGrokBotInstructions(server: GrokBotServer): string {
+  const args = JSON.stringify(server.args);
+  const paste = [
+    `Add a custom MCP server named ${server.name} with command ${server.command} and args ${args}.`,
+    `Set env PATH to ${JSON.stringify(server.env.PATH)} and HOME to ${JSON.stringify(server.env.HOME)}.`,
+  ].join(' ');
+  return [
+    'Grok Bot has no settings file. In its chat, ask it to add a custom MCP server:',
+    '',
+    paste,
+    '',
+    `name: ${server.name}`,
+    `command: ${server.command}`,
+    `args: ${args}`,
+    'env:',
+    `  PATH: ${server.env.PATH}`,
+    `  HOME: ${server.env.HOME}`,
+    '',
+    'The Station must be running before the bot calls a tool: agentapps station start.',
+    'It is not a system service, so start it again after a reboot.',
+  ].join('\n');
+}
 
 /**
  * The MCP server entry an Agent Platform needs to run the gateway, in the
@@ -59,14 +192,15 @@ export async function handleConnect(
   if (command.type !== 'connect') {
     return { success: false, exitCode: 2, error: { message: 'Internal error' } };
   }
-  const client = command.client;
-  if (!NAME_PATTERN.test(client)) {
+  const client = canonicalClientName(command.client);
+  if (!NAME_PATTERN.test(command.client) || !NAME_PATTERN.test(client)) {
     return {
       success: false,
       exitCode: 2,
       error: {
         message: `Not a valid name: ${client}`,
-        suggestion: 'Use lowercase letters, digits and hyphens, such as claude-code or cursor.',
+        suggestion:
+          'Use lowercase letters, digits and hyphens, such as claude-code, grok-bot or cursor.',
       },
     };
   }
@@ -113,6 +247,14 @@ async function connect(
   const keyLine = created
     ? `API key ${name} created (${keyId}); its Policy: policy show ${keyId}`
     : `Using the existing API key ${name} (${keyId}) and its Policy`;
+
+  if (name === GROK_BOT) {
+    return {
+      success: true,
+      exitCode: 0,
+      message: [keyLine, '', formatGrokBotInstructions(grokBotServer(name))].join('\n'),
+    };
+  }
 
   if (name !== CLAUDE_CODE) {
     return {
@@ -170,7 +312,11 @@ async function disconnect(
   name: string,
 ): Promise<HandlerResult> {
   const lines: string[] = [];
-  if (name !== CLAUDE_CODE) {
+  if (name === GROK_BOT) {
+    lines.push(
+      `Ask Grok Bot to remove the custom MCP server named "${SERVER_NAME}". There is no settings file to edit.`,
+    );
+  } else if (name !== CLAUDE_CODE) {
     lines.push(`Remove the MCP server "${SERVER_NAME}" from the settings of ${name}.`);
   } else {
     const removed = runClaude(REMOVE_ARGS);

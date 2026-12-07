@@ -101,6 +101,8 @@ Claude Code runs "agentapps mcp claude-code" as the MCP server "agentapps".
 Open a new Claude Code session to use your Installations.
 ```
 
+Grok Bot has no settings file. `agentapps connect grok-bot` creates the key and prints a message to paste into the bot's chat: the MCP server name `agentapps`, the absolute path of this `agentapps` binary, the args `mcp` and `grok-bot`, and `PATH` and `HOME`. `connect grokbot` is the same key. The Station must be running (`agentapps station start`) and needs starting again after a reboot. `connect grok-bot --remove` revokes the key; ask the bot to remove the server.
+
 For any other platform that speaks MCP (Codex, Cursor, Gemini CLI, VS Code, Windsurf, Zed), `agentapps connect <name>` creates the key and prints the MCP server entry to add to that platform's settings:
 
 ```console

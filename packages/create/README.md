@@ -25,7 +25,7 @@ What you get:
 - One file per tool in `src/tools/`, each declaring all five annotations (`readOnlyHint`,
   `destructiveHint`, `idempotentHint`, `openWorldHint`, `sensitive`).
 - A health check, a fetch client with timeouts and bounded retries (`api` template).
-- `test/harness.ts` (the app in-process behind the real station controller),
+- `test/harness.ts` (the app in-process behind the real Station),
   `test/manifest.test.ts` (schema, drift, tool list, annotations, logos) and
   `test/tools.test.ts`.
 - A README with Setup, Terms of use and Logos sections.
@@ -86,7 +86,7 @@ current `ACCESS_TOKEN`: there is no station to refresh it. Exits non-zero unless
 ## Dev mode
 
 ```bash
-create-agent-app dev    # embedded controller, reloads on src/app.ts changes
+create-agent-app dev    # in-process Station for the app, reloads on src/ changes
 ```
 
 `agentapps-pack` is experimental: it does not produce the MCPB format yet and is not part of

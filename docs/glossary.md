@@ -17,7 +17,7 @@ The role that consumes apps on behalf of a user: it discovers apps, opens sessio
 _Avoid_: client, consumer, platform, station
 
 **Station**:
-The role that runs apps: it spawns and retires instances, proxies protocol traffic between Hosts and instances, and holds the state apps are not allowed to hold (secrets, storage, permissions). `agentapps serve` is a Station.
+The role that runs apps: it spawns and retires instances, proxies protocol traffic between Hosts and instances, and holds the state apps are not allowed to hold (secrets, storage, permissions). `agentapps station start` and `agentapps serve` start one in its own process; the CLI connects to it.
 _Avoid_: controller, server, execution host, app host
 
 **Gateway**:
@@ -29,8 +29,8 @@ Third-party software the end user talks to (Claude Code, Cursor, an IDE). It rea
 _Avoid_: client, host, IDE
 
 **CLI**:
-The `agentapps` command. It is a single-user Host with an embedded Station, used to install, configure, authenticate and exercise apps locally, and to start a standalone Station.
-_Avoid_: REPL, tool, client
+The `agentapps` command. A single-user Host that is always a client of one Station: every command talks to that Station, and none runs an app itself. Used to install, configure, authenticate and exercise apps locally, and to start the Station or point at another.
+_Avoid_: REPL, tool, embedded Station
 
 ### App packaging
 

@@ -24,12 +24,13 @@ The **CLI** is a Host: every command talks to one Station. It is how you install
 
 Every message is the same JSON whatever the topology. Only the cable between two parties changes.
 
-**You, in a terminal.** `agentapps hello tool greet name:World`. Host, Station and Instance share one process; both hops are in-memory calls.
+**You, in a terminal.** `agentapps hello tool greet name:World`. The CLI is the Host, and a client of a Station that is already running (`agentapps station start`). The call goes over HTTP. The Station runs the Instance in its own process.
 
 ```
-┌──────────────────────── agentapps process ────────────────────────┐
-│  Host ──in-memory──▶ Station ──in-memory──▶ Instance (hello)      │
-└───────────────────────────────────────────────────────────────────┘
+┌──────────┐  Agent Apps   ┌─────────────── Station process ────────────────┐
+│ CLI      │ ─── HTTP ───▶ │  Station ──in-memory──▶ Instance (hello)       │
+│ (Host)   │               │                                                 │
+└──────────┘               └─────────────────────────────────────────────────┘
 ```
 
 **Claude Code using Notion.** `agentapps serve` listens on a port; the Gateway speaks MCP on one side and Agent Apps on the other; the Station loads Notion in its own process.

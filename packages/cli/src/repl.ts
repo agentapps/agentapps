@@ -266,7 +266,15 @@ export async function startRepl(options: ReplOptions): Promise<void> {
       return;
     }
 
-    if (trimmed === 'help' || trimmed === '?') {
+    // `--help` / `-h` are global flags on the command line. In the REPL they
+    // arrive as tokens; show the same help instead of treating them as arguments.
+    const lineTokens = tokenize(trimmed);
+    if (
+      trimmed === 'help' ||
+      trimmed === '?' ||
+      lineTokens.includes('--help') ||
+      lineTokens.includes('-h')
+    ) {
       output.write(`${renderHelp({ enabled: isTTY && !noColor })}\n\n`);
       return;
     }

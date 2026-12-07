@@ -145,8 +145,12 @@ async function main(): Promise<number> {
     const { options, commandTokens } = parseGlobalArgs(argv);
 
     // CLI-REQ-11: `help` alone is the same as --help.
+    // `--help` / `-h` is a global flag and is removed before the command is
+    // read, so `connect --help` would otherwise be parsed as `connect` with
+    // its argument missing. There is one help text; any command's --help
+    // prints it.
     const helpCommand = commandTokens.length === 1 && commandTokens[0] === 'help';
-    if ((options.help && commandTokens.length === 0) || helpCommand) {
+    if (options.help || helpCommand) {
       printHelp();
       return 0;
     }

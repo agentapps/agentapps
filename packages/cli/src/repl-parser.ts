@@ -131,6 +131,8 @@ const USAGE: Record<string, string> = {
   station:
     'station <start|status|stop|restart> | station use <url> | station login | station logout | station apps [add <source> | remove <app-id>]',
   key: 'key create <name> <userId> [role:station-operator|role:workspace-owner|role:workspace-member]',
+  connect: 'connect <name> [--remove]',
+  mcp: 'mcp <keyName>',
 };
 
 function usage(command: string): ReplCommand {
@@ -220,11 +222,11 @@ export function parseReplTokens(tokens: string[], options: ParseReplOptions): Re
       // connect <client> [--remove]
       const args = tokens.slice(1);
       const client = args.find((t) => t !== '--remove');
-      if (!client) return { type: 'unknown', token: 'connect' };
+      if (!client) return usage('connect');
       return { type: 'connect', client, remove: args.includes('--remove') };
     }
     if (first === 'mcp') {
-      if (!second) return { type: 'unknown', token: 'mcp' };
+      if (!second) return usage('mcp');
       return { type: 'mcp', keyName: second };
     }
     if (first === 'warm') return { type: 'warm' };

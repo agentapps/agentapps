@@ -367,6 +367,39 @@ describe('parseReplLine', () => {
   it('returns usage for incomplete list-bindings', () => {
     expect(parseReplLine('list-bindings', { configPath, config, aliases: [] }).type).toBe('usage');
   });
+
+  it('returns usage for connect and mcp without their argument', () => {
+    const opts = { configPath, config, aliases: [] };
+    expect(parseReplLine('connect', opts)).toEqual({
+      type: 'usage',
+      command: 'connect',
+      usage: 'connect <name> [--remove]',
+    });
+    expect(parseReplLine('connect --remove', opts)).toEqual({
+      type: 'usage',
+      command: 'connect',
+      usage: 'connect <name> [--remove]',
+    });
+    expect(parseReplLine('mcp', opts)).toEqual({
+      type: 'usage',
+      command: 'mcp',
+      usage: 'mcp <keyName>',
+    });
+    expect(parseReplLine('connect claude-code', opts)).toEqual({
+      type: 'connect',
+      client: 'claude-code',
+      remove: false,
+    });
+    expect(parseReplLine('connect cursor --remove', opts)).toEqual({
+      type: 'connect',
+      client: 'cursor',
+      remove: true,
+    });
+    expect(parseReplLine('mcp claude-code', opts)).toEqual({
+      type: 'mcp',
+      keyName: 'claude-code',
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------

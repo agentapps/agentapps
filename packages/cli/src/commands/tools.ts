@@ -8,7 +8,7 @@ import { isResult, stationOf } from '../station-client.js';
 import { findInstallation, unknownAlias, withSession } from '../station-session.js';
 import { writeCachedTools } from '../tools-cache.js';
 import type { HandlerResult, ReplCommand } from '../types.js';
-import { formatUsage } from './tool.js';
+import { formatSchemaType, formatUsage } from './tool.js';
 import type { HandlerContext } from './types.js';
 
 /** @spec CLIENT-REQ-1 */
@@ -68,18 +68,27 @@ export async function handleTools(
   }
 }
 
-function formatParameters(params?: Record<string, unknown>): Record<string, string> {
+/** One line per property: padded type, required/optional, then the description. */
+export function formatParameters(params?: Record<string, unknown>): Record<string, string> {
   if (!params) return { '(none)': '' };
-  const properties = params.properties as Record<string, Record<string, unknown>> | undefined;
+  const properties = params.properties as Record<string, unknown> | undefined;
   const required = new Set((params.required as string[]) ?? []);
   if (!properties || Object.keys(properties).length === 0) return { '(none)': '' };
 
   const result: Record<string, string> = {};
   for (const [key, schema] of Object.entries(properties)) {
-    const type = (schema.type as string) ?? 'any';
+    // `type` may be an array (a JSON Schema union). It has to be a string
+    // before padEnd — an array throws `type.padEnd is not a function`.
+    const type = formatSchemaType(schema, 'any');
     const req = required.has(key) ? 'required' : 'optional';
-    const desc = (schema.description as string) ?? '';
+    const desc = schemaDescription(schema);
     result[key] = `${type.padEnd(8)} ${req.padEnd(8)} ${desc}`;
   }
   return result;
+}
+
+function schemaDescription(schema: unknown): string {
+  if (!schema || typeof schema !== 'object' || !('description' in schema)) return '';
+  const description = (schema as { description?: unknown }).description;
+  return typeof description === 'string' ? description : '';
 }

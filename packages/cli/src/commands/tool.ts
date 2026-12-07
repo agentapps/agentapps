@@ -297,16 +297,38 @@ function validateRequired(
   return required.filter((key) => !(key in args));
 }
 
+/**
+ * JSON Schema `type` as a short label.
+ *
+ * A union is an array (`["string", "number"]`). Callers print and pad the
+ * label, so this always returns a string such as `string|number`.
+ */
+export function formatSchemaType(schema: unknown, fallback = 'any'): string {
+  const type =
+    schema !== null && typeof schema === 'object' && 'type' in schema
+      ? (schema as { type?: unknown }).type
+      : undefined;
+  if (typeof type === 'string') return type.trim() ? type : fallback;
+  if (Array.isArray(type)) {
+    const parts = type.map((part) => (typeof part === 'string' ? part : JSON.stringify(part)));
+    return parts.length > 0 ? parts.join('|') : fallback;
+  }
+  if (type !== undefined && type !== null) {
+    return typeof type === 'object' ? JSON.stringify(type) : String(type);
+  }
+  return fallback;
+}
+
 /** One-line usage signature: `key:<type>` per parameter, `?` marks optional. */
 export function formatUsage(params?: Record<string, unknown>): string {
   if (!params) return '';
-  const properties = params.properties as Record<string, Record<string, unknown>> | undefined;
+  const properties = params.properties as Record<string, unknown> | undefined;
   if (!properties) return '';
   const required = new Set((params.required as string[]) ?? []);
   return Object.keys(properties)
     .map(
       (key) =>
-        `${key}:<${(properties[key]?.type as string) ?? 'string'}>${required.has(key) ? '' : '?'}`,
+        `${key}:<${formatSchemaType(properties[key], 'string')}>${required.has(key) ? '' : '?'}`,
     )
     .join(' ');
 }

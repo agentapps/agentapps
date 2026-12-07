@@ -115,7 +115,7 @@ export class HumanRenderer implements Renderer {
     if (Array.isArray(data)) {
       if (data.length === 0) return '';
       if (isTableRow(data[0])) {
-        return this.renderTable(data as Record<string, string>[], indent);
+        return this.renderTable(data as Record<string, CommandResult['data']>[], indent);
       }
       return data.map((item) => this.renderData(item, indent)).join('\n');
     }
@@ -193,15 +193,17 @@ export class HumanRenderer implements Renderer {
     return blocks.join('\n\n');
   }
 
-  renderTable(rows: Record<string, string>[], indent = 2): string {
+  renderTable(rows: Record<string, CommandResult['data']>[], indent = 2): string {
     if (rows.length === 0) return '';
     const keys = Object.keys(rows[0]);
     const padding = 1;
     const widths: Record<string, number> = {};
     for (const key of keys) {
       // Use stripAnsi so embedded color codes don't inflate column widths.
+      // A cell may be several lines (an object renders as one `key: value`
+      // line each); the column is as wide as its longest line.
       widths[key] =
-        Math.max(key.length, ...rows.map((r) => stripAnsi(String(r[key] ?? '')).length)) +
+        Math.max(key.length, ...rows.map((r) => visibleLineWidth(this.formatCell(r[key])))) +
         padding * 2;
     }
     this.fitTableWidths(widths, keys, indent);
@@ -216,10 +218,13 @@ export class HumanRenderer implements Renderer {
 
     // Wrap cell text that exceeds its (possibly shrunken) column. Cells with
     // ANSI codes are left unwrapped — splitting escape sequences breaks them.
+    // Newlines are already separate lines (object cells are one field per line).
     const cellLines = (text: string, width: number): string[] => {
       const budget = width - padding * 2;
-      if (stripAnsi(text).length <= budget || text !== stripAnsi(text)) return [text];
-      return wrapWords(text, budget);
+      return text.split('\n').flatMap((part) => {
+        if (stripAnsi(part).length <= budget || part !== stripAnsi(part)) return [part];
+        return wrapWords(part, budget);
+      });
     };
 
     const prefix = ' '.repeat(indent);
@@ -227,7 +232,7 @@ export class HumanRenderer implements Renderer {
     const divider = keys.map((k) => sep(widths[k])).join(' ');
     const lines = rows.flatMap((row) => {
       const columns = keys.map((k) =>
-        cellLines(String(row[k] ?? ''), widths[k]).map((line) =>
+        cellLines(this.formatCell(row[k]), widths[k]).map((line) =>
           colorizeEntity(COLUMN_ENTITY[k], line, this.colors),
         ),
       );
@@ -389,6 +394,25 @@ export class HumanRenderer implements Renderer {
     return JSON.stringify(value);
   }
 
+  /**
+   * Text of one table cell. `String(object)` is `[object Object]`, so a plain
+   * object whose fields are scalars becomes one `key: value` line per field.
+   * Anything nested is JSON, the same fallback `formatValue` uses elsewhere.
+   */
+  private formatCell(value: CommandResult['data']): string {
+    if (isPlainObject(value)) {
+      const entries = Object.entries(value).filter(([, v]) => v !== undefined);
+      const flat = entries.every(([, v]) => v === null || typeof v !== 'object');
+      if (flat) {
+        if (entries.length === 0) return '{}';
+        return entries
+          .map(([key, field]) => `${key}: ${this.formatValue(field as CommandResult['data'])}`)
+          .join('\n');
+      }
+    }
+    return this.formatValue(value);
+  }
+
   infoGlyph(): string {
     return color(GRAY, 'ℹ', this.colors);
   }
@@ -400,6 +424,12 @@ function isTableRow(value: unknown): value is Record<string, string> {
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Visible width of the longest line, ignoring ANSI codes and newlines. */
+function visibleLineWidth(text: string): number {
+  const lines = stripAnsi(text).split('\n');
+  return Math.max(0, ...lines.map((line) => line.length));
 }
 
 /**

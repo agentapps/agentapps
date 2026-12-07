@@ -1,6 +1,6 @@
 # @agentapps/sdk
 
-> Agent Apps SDK — author apps with tools, lifecycle hooks, health checks, events, and UI resources.
+Author an Agent App: tools, events, health checks, lifecycle handlers, and UI components.
 
 ## Installation
 
@@ -48,9 +48,9 @@ app.tool('search', {
     },
     required: ['query'],
   },
-  annotations: { readOnlyHint: true, openWorldHint: true },
+  annotations: { readOnlyHint: true, openWorldHint: true, sensitive: false },
   handler: async (args, ctx) => {
-    const apiKey = await ctx.secrets.getSystem('SEARCH_API_KEY');
+    const apiKey = await ctx.systemSecret('SEARCH_API_KEY');
     // ... perform search
     return { results: [] };
   },
@@ -59,14 +59,16 @@ app.tool('search', {
 export default app.toFactory();
 ```
 
+`toFactory()` is what a Station runs. One call to the factory is one Instance.
+
 ## API
 
-- **`createApp(config)`** — Create an `AgentApp` builder with `id`, `version`, and optional metadata.
-- **`app.tool(name, config)`** — Register a tool with `description`, `parameters` (JSON Schema), optional `annotations`, and `handler`.
-- **`app.health(handler)`** — Register a health check handler. Receives `ToolContext` with `secrets` and `auth` accessors.
-- **`app.toFactory()`** — Produce an `AppFactory` function that the controller can spawn.
-- **`ToolContext`** — Context passed to handlers: `secrets.getSystem(key?)`, `secrets.getUser(key?)`, `auth.getStatus()`, `auth.getAccessToken()`.
-- **`ToolAnnotations`** — MCP-aligned hints: `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`, plus platform fields: `version`, `stability`, `deprecationMessage`, `irreversible`.
+- **`createApp(config)`** — An `AgentApp` builder. `config` is the manifest fields (`id`, `version`, and the rest of the manifest).
+- **`app.tool(name, config)`** — A tool: `description`, `parameters` (JSON Schema), `annotations`, and `handler`. Annotations are declared, not inferred.
+- **`app.health(handler)`** — Health check. The handler receives `HealthContext` (`secrets`, `auth`, `storage`) and returns `{ status: 'ready' | 'not_ready' | 'degraded' }`.
+- **`app.toFactory()`** — An `AppFactory` the Station spawns: `(transport, environment?) => void | Promise<void>`.
+- **`ToolContext`** — Passed to a tool handler. `secrets.getSystem()` and `secrets.getInstallation()` return the whole secret map; `systemSecret(name)` and `installationSecret(name)` read one. `auth.getStatus()`, `auth.refresh()`, `storage`, `objects`, `volume`, `user.get()` for the profile.
+- **`ToolAnnotations`** — `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`, and `sensitive`. Optional metadata: `version`, `stability`, `deprecationMessage`, `irreversible`.
 
 ## License
 

@@ -1,6 +1,6 @@
 # @agentapps/host
 
-> Host side of the Agent Apps protocol — embed in a platform to consume agent apps via their controllers.
+The Host side of the Agent Apps protocol. A platform embeds it to consume apps through a Station.
 
 ## Installation
 
@@ -14,12 +14,12 @@ npm install @agentapps/host
 import { AgentAppHost } from '@agentapps/host';
 import { HttpTransport } from '@agentapps/protocol';
 
-const transport = new HttpTransport({ url: 'https://controller.example.com' });
+const transport = new HttpTransport({ baseUrl: 'https://station.example.com' });
 
 const host = new AgentAppHost(transport, {
   host: { name: 'my-platform', version: '1.0.0' },
-  callbacks: {
-    onGetInstallationSecrets: async (sessionId) => {
+  requests: {
+    onGetInstallationSecrets: async (sessionId, _requestId) => {
       return db.getInstallationSecrets(sessionId);
     },
   },
@@ -32,31 +32,36 @@ const session = await host.openSession({
 });
 
 const tools = await session.listTools();
-const result = await session.callTool('greet', { name: 'World' });
+const result = await session.callTool(
+  'greet',
+  { name: 'World' },
+  { userId: 'u1', installationId: 'inst_1' },
+);
 await session.close();
 await host.shutdown();
 ```
 
-```ts
-// Subscribe to controller health and session status events
-host.onControllerHealth((status) => {
-  console.log('AppStation health:', status);
-});
+`info.station` is the Station that answered the handshake, and `info.capabilities` is what it advertised (`directConnection`, `asyncOpen`, `push`, `extensions`).
 
+```ts
 host.onSessionStatus((status) => {
   console.log('Session status:', status);
 });
+
+// Aggregated Station health. The method and the controller_health message
+// keep that name on the wire.
+const health = await host.controllerHealth();
 ```
 
 ## API
 
-- **`AgentAppHost`** — Main host class. Manages handshake, session lifecycle, callback dispatch, and notification routing.
-- **`AgentAppHostConfig`** — Configuration: `host` (name, version), `callbacks` (secret/auth handlers), `directConnection` (reserved, default false).
-- **`Session`** — Represents an open tenant session: `listTools()`, `callTool(name, args, context?)`, `close()`.
-- **`InitializeResult`** — Handshake result: protocol version, controller capabilities, controller info.
-- **`StationCapabilities`** — Advertised capabilities: `modes`, `directConnection`, `asyncOpen`, `push`, `extensions`.
-- **`RequestHandlers`** — Host-provided callbacks: `onGetInstallationSecrets`, `onGetSystemSecrets`, `onGetAuthStatus`, `onGetAccessToken`.
-- **`Tenant`** — Tenant identity: `userId`, optional `workspaceId`.
+- **`AgentAppHost`** — One connection to a Station. Handshake, sessions, Request dispatch, and notification routing.
+- **`AgentAppHostConfig`** — `host` (name, version), optional `requests`, `capabilities` (what this Host can do, declared at initialize), `directConnection` (reserved, default false), and `telemetry`.
+- **`Session`** — One open Session: `listTools()`, `callTool(name, args, context, timeoutMs?)`, `close()`. `context` is the execution context (`userId`, `installationId`, and optional `workspaceId`).
+- **`InitializeResult`** — Negotiated protocol version, the app, the Station (`station.version`), `capabilities`, and `limits`.
+- **`StationCapabilities`** — `directConnection`, `asyncOpen`, `push`, `extensions`.
+- **`RequestHandlers`** — How the Host answers an Instance. Each handler is optional. Secrets and auth: `onGetSystemSecrets`, `onGetInstallationSecrets`, `onUpdateInstallationSecrets`, `onAuthUrl`, `onAuthStatus`, `onRefreshToken`. The same registry covers profile, permissions, intents, conversation reads, storage, objects, and the Volume.
+- **`Tenant`** — `userId`, optional `workspaceId`.
 
 ## License
 

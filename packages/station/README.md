@@ -1,6 +1,6 @@
 # @agentapps/station
 
-> Agent App AppStation — instance lifecycle, traffic proxy, runtime adapters, and backpressure management.
+The Station runs apps, proxies their traffic, and holds what an app may not hold: policies, approvals, secrets, and storage.
 
 ## Installation
 
@@ -10,49 +10,45 @@ npm install @agentapps/station
 
 ## Usage
 
+`AppStation` is one app's Station: it spawns Instances and proxies the Host. There is no `mode`. An Instance is spawned for an Installation when a Session opens and retired after it has been idle (30 minutes by default).
+
 ```ts
 import { AppStation, InProcessRuntime } from '@agentapps/station';
 import type { AppFactory } from '@agentapps/station';
 
 const appFactory: AppFactory = (transport) => {
-  // Wire your app to the transport
+  transport.onMessage(() => {
+    // Protocol messages from the Station arrive here.
+  });
 };
 
 const runtime = new InProcessRuntime(appFactory);
 
-const controller = new AppStation({
+const station = new AppStation({
   appId: 'app.hello',
   appVersion: '1.0.0',
   runtime,
-  mode: 'on-demand',
   openTimeoutMs: 60_000,
-  maxInflightPerSession: 32,
+  maxInflightPerSession: 128,
   idleTimeoutMs: 30 * 60 * 1000,
   maxInstances: 10,
 });
+
+// station.accept(transport) when a Host connects.
 ```
 
-```ts
-import { AppStation, InProcessRuntime } from '@agentapps/station';
-
-// Standalone mode — one shared instance
-const controller = new AppStation({
-  appId: 'app.hello',
-  appVersion: '1.0.0',
-  runtime: new InProcessRuntime(appFactory),
-  mode: 'standalone',
-});
-```
+`LocalProcessRuntime` is the other runtime: it starts the app as a child process and talks to it over stdio. `InProcessRuntime` runs the factory in this process, which is what tests and `create-agent-app dev` use.
 
 ## API
 
-- **`AppStation`** — Core controller class. Manages control plane (handshake, sessions, health), session plane (proxy to instances), callbacks (secret/auth proxy with session validation), lifecycle (spawn, idle teardown, watchdog), and backpressure (max in-flight per session, max instances).
-- **`AppStationConfig`** — Configuration: `appId`, `appVersion`, `runtime`, `openTimeoutMs`, `maxInflightPerSession`, `idleTimeoutMs`, `maxInstances`.
-- **`InProcessRuntime`** — Runtime adapter that runs the app factory in the same process. Useful for testing and dev mode.
-- **`RuntimeAdapter`** — Interface for custom runtime adapters (in-process, child process).
-- **`AppFactory`** — Factory function `(transport: Transport) => void | Promise<void>` that wires an app to a transport.
-- **`InstanceHandle`** — Handle to a running instance: `send(msg)`, `onMessage(handler)`, `terminate()`.
-- **`SpawnConfig`** — Spawn configuration passed to the runtime adapter.
+- **`AppStation`** — One app's Station. Control plane (handshake, sessions, health), session plane (proxy to the Instance), Requests back to the Host (secrets, auth, storage), lifecycle (spawn, idle teardown), and backpressure (max in-flight per session, max instances).
+- **`AppStationConfig`** — `appId`, `appVersion`, `runtime`, and optional `openTimeoutMs` (default 60s), `maxInflightPerSession` (default 128), `idleTimeoutMs` (default 30 minutes), `maxInstances` (default no limit), `telemetry`, and `resolveMountPath`.
+- **`InProcessRuntime`** — Runs the app factory in this process.
+- **`LocalProcessRuntime`** — Spawns the app as a child process on stdio.
+- **`RuntimeAdapter`** — `spawn(config)` returns an `InstanceHandle`.
+- **`AppFactory`** — `(transport, environment?) => void | Promise<void>`. `environment.volumePath` is set when the Instance gets the Volume mounted.
+- **`InstanceHandle`** — `instanceId`, `send(message)`, `onMessage(handler)`, `stop(gracePeriodMs)`, `isAlive()`.
+- **`SpawnConfig`** — `installationId`, `tenant`, and optional `volumePath`.
 
 ## License
 

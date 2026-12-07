@@ -3,8 +3,12 @@
 Agent Apps Protocol v2.0 — the standard the whole `@agentapps` ecosystem implements.
 
 - **Envelope**: `{ id, type, timestamp, version, sessionId? }` shared by both planes.
-- **Control plane** (host ↔ controller): `initialize`/`initialized` handshake with capability negotiation, `session_open`/`session_close` tenant sessions, bounded `controller_health`, `session_status` and `events_gap` notifications.
-- **Session plane** (host ↔ app instance, proxied by the controller): tool calls and listing, health checks, cancellation, streaming (`tool_progress`, `tool_stream`), events, and secret/auth callbacks.
-- **Error model**: typed codes with retryability classification.
+- **Control plane** (Host ↔ Station): `initialize`/`initialized` handshake with capability negotiation, `session_open`/`session_close` tenant sessions, bounded `controller_health` (the health message keeps that name on the wire), `session_status`, and `events_gap` notifications.
+- **Session plane** (Host ↔ Instance, proxied by the Station): tool calls and listing, health checks, cancellation, streaming (`tool_progress`, `tool_stream`), events, and Requests (secrets, auth, storage).
+- **Error model**: typed codes with a retryable and a non-retryable set. `CONTROLLER_AT_CAPACITY` keeps that code.
 
-Transport-agnostic: the same messages run over stdio, HTTP, WebSocket, or gRPC. Bundled transport bindings are included — `StdioTransport`, `HttpTransport`, and an in-process pair via `createInProcessTransportPair()`.
+The same messages run over stdio, HTTP, or in-process. The package ships `StdioTransport`, `HttpTransport` (`{ baseUrl }`), and `createInProcessTransportPair()`.
+
+## License
+
+MIT
